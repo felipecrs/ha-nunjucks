@@ -8,7 +8,11 @@ import { handleWhenReady } from './helpers';
 import { IHaNunjucks } from './models/types';
 import { addTests } from './tests';
 import { subscribeConfigEntries } from './utils/config_entry';
-import { handleEntityRegistryUpdate } from './utils/entities';
+import {
+	entityRegistry,
+	handleEntityRegistryUpdate,
+	resetEntityRegistry,
+} from './utils/entities';
 import { fetchRepairsIssues } from './utils/issues';
 import { fetchLabelRegistry } from './utils/labels';
 import { getNumberFormatter, getTimeFormatter } from './utils/state_translated';
@@ -24,7 +28,7 @@ if (
 		version: packageInfo.version,
 		states: {},
 		labelRegistry: {},
-		entityRegistry: { entityId2ConfigEntryId: {} },
+		entityRegistry,
 		configEntries: {},
 		repairsIssues: {},
 	} as IHaNunjucks;
@@ -78,6 +82,8 @@ if (
 					handleEntityRegistryUpdate,
 					'entity_registry_updated',
 				);
+				// Changes made while disconnected, such as during a restart, send no events
+				hass.connection.addEventListener('ready', resetEntityRegistry);
 				subscribeConfigEntries(hass);
 
 				// Number and datetime translators

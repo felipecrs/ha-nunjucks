@@ -5,7 +5,7 @@ import { addGlobals } from './globals';
 import { handleWhenReady } from './helpers';
 import { addTests } from './tests';
 import { subscribeConfigEntries } from './utils/config_entry';
-import { handleEntityRegistryUpdate } from './utils/entities';
+import { entityRegistry, handleEntityRegistryUpdate, resetEntityRegistry, } from './utils/entities';
 import { fetchRepairsIssues } from './utils/issues';
 import { fetchLabelRegistry } from './utils/labels';
 import { getNumberFormatter, getTimeFormatter } from './utils/state_translated';
@@ -18,7 +18,7 @@ if (version(packageInfo.version).compare(window.haNunjucks.version || '0.0.0') >
         version: packageInfo.version,
         states: {},
         labelRegistry: {},
-        entityRegistry: { entityId2ConfigEntryId: {} },
+        entityRegistry,
         configEntries: {},
         repairsIssues: {},
     };
@@ -61,6 +61,8 @@ if (version(packageInfo.version).compare(window.haNunjucks.version || '0.0.0') >
                     }, window.haNunjucks[registry].updateEvent));
             }
             hass.connection.subscribeEvents(handleEntityRegistryUpdate, 'entity_registry_updated');
+            // Changes made while disconnected, such as during a restart, send no events
+            hass.connection.addEventListener('ready', resetEntityRegistry);
             subscribeConfigEntries(hass);
             // Number and datetime translators
             window.haNunjucks.numberFormat = getNumberFormatter(hass);

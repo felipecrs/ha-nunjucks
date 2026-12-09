@@ -2,7 +2,7 @@ import { MessageBase } from 'home-assistant-js-websocket';
 import { HomeAssistant } from '../src/models/interfaces/hass';
 import { EntityRegistryEntry } from '../src/models/interfaces/registries';
 
-const entityRegistry = [
+export const entityRegistry = [
 	{
 		area_id: null,
 		categories: {},
@@ -87,8 +87,8 @@ const entityRegistry = [
 	},
 ] as unknown as EntityRegistryEntry[];
 
-// Event callbacks subscribed to with hass.connection.subscribeEvents
-export const eventCallbacks: Record<string, (event: unknown) => void> = {};
+// Callbacks of hass.connection.subscribeEvents and hass.connection.addEventListener
+export const eventCallbacks: Record<string, (event?: unknown) => void> = {};
 
 export const hass: HomeAssistant = {
 	states: {
@@ -632,6 +632,9 @@ export const hass: HomeAssistant = {
 			callback: (event: unknown) => void,
 			eventType: string,
 		) => {
+			eventCallbacks[eventType] = callback;
+		},
+		addEventListener: (eventType: string, callback: () => void) => {
 			eventCallbacks[eventType] = callback;
 		},
 	},

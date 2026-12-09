@@ -1,5 +1,5 @@
 import { HomeAssistant } from '../models/interfaces/hass';
-import { fetchEntityRegistry } from './entities';
+import { getConfigEntryId2EntityIds } from './entities';
 
 export function integration_entities(hass: HomeAssistant, integration: string) {
 	try {
@@ -22,14 +22,12 @@ export function integration_entities(hass: HomeAssistant, integration: string) {
 		// Config entry title
 		const configEntryIds =
 			window.haNunjucks.configEntries.title2EntryId[integration];
-		if (!configEntryIds || !fetchEntityRegistry(hass)) {
+		if (!configEntryIds) {
 			return [];
 		}
-		const { entityId2ConfigEntryId } = window.haNunjucks.entityRegistry;
-		for (const entityId in entityId2ConfigEntryId) {
-			if (configEntryIds.includes(entityId2ConfigEntryId[entityId]!)) {
-				entityIds.push(entityId);
-			}
+		const configEntryId2EntityIds = getConfigEntryId2EntityIds(hass);
+		for (const entryId of configEntryIds) {
+			entityIds.push(...(configEntryId2EntityIds[entryId] ?? []));
 		}
 		entityIds.sort();
 		return entityIds;

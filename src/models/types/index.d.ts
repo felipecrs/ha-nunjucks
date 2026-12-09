@@ -33,10 +33,9 @@ export interface IHaNunjucks {
 		name2LabelId: Record<string, string>;
 	};
 	entityRegistry: {
-		// null if the entity has no config entry, undefined while it is being fetched
-		entityId2ConfigEntryId: Record<string, string | null | undefined>;
-		// undefined until fetchEntityRegistry is called, false while it is loading
-		loaded?: boolean;
+		fetchRegistry: () => void;
+		readonly entityId2ConfigEntryId: Record<string, string | null | undefined>;
+		readonly configEntryId2EntityIds: Record<string, string[]>;
 	};
 	repairsIssues: RegistryConfig & {
 		issues: Record<string, RepairsIssue>;

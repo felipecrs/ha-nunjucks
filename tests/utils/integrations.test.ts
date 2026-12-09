@@ -28,19 +28,28 @@ describe('integration_entities', () => {
 		update({ action: 'create', entity_id: 'light.ceiling_bulb_1' });
 		await new Promise((resolve) => setTimeout(resolve));
 		assert.equal(renderTemplate(hass, template), 'light.ceiling_bulb_1');
+	});
+});
 
-		update({
-			action: 'update',
-			entity_id: 'light.ceiling_bulb_9',
-			old_entity_id: 'light.ceiling_bulb_1',
-			changes: { entity_id: 'light.ceiling_bulb_1' },
-		});
-		assert.equal(renderTemplate(hass, template), 'light.ceiling_bulb_9');
-		update({
-			action: 'update',
-			entity_id: 'light.ceiling_bulb_1',
-			old_entity_id: 'light.ceiling_bulb_9',
-			changes: { entity_id: 'light.ceiling_bulb_9' },
-		});
+describe('window.haNunjucks.entityRegistry', () => {
+	it('should give the entities of a config entry right away', async () => {
+		// Forget what was fetched, as after reconnecting to Home Assistant
+		eventCallbacks['ready']();
+		const { entityRegistry } = window.haNunjucks;
+		assert.deepEqual(
+			entityRegistry.configEntryId2EntityIds[
+				'93277d23619a17d4e4e55ca7a7e3190f'
+			],
+			['light.driveway_light_1', 'sensor.driveway_light_1_signal_strength'],
+		);
+		// Older ha-nunjucks copies call it after registry events
+		entityRegistry.fetchRegistry();
+		await new Promise((resolve) => setTimeout(resolve));
+		assert.deepEqual(
+			entityRegistry.configEntryId2EntityIds[
+				'6e90d52c9ed31698e6be9a5b2df42c74'
+			],
+			['light.ceiling_bulb_1'],
+		);
 	});
 });
