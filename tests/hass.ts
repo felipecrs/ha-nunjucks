@@ -87,6 +87,9 @@ export const entityRegistry = [
 	},
 ] as unknown as EntityRegistryEntry[];
 
+// Types of the messages sent with hass.connection.sendMessagePromise
+export const sentMessages: string[] = [];
+
 // Callbacks of hass.connection.subscribeEvents and hass.connection.addEventListener
 export const eventCallbacks: Record<string, (event?: unknown) => void> = {};
 
@@ -457,20 +460,8 @@ export const hass: HomeAssistant = {
 	connection: {
 		connected: true,
 		sendMessagePromise: (message: MessageBase): unknown => {
+			sentMessages.push(message.type);
 			switch (message.type) {
-				case 'config/entity_registry/get_entries': {
-					const entityIds = message.entity_ids as string[];
-					if (!entityIds.every((entityId) => /^\w+\.\w+$/.test(entityId))) {
-						throw Error('Invalid entity ID');
-					}
-					return Object.fromEntries(
-						entityIds.map((entityId) => [
-							entityId,
-							entityRegistry.find((entity) => entity.entity_id == entityId) ??
-								null,
-						]),
-					);
-				}
 				case 'repairs/list_issues':
 					return {
 						issues: [
@@ -618,6 +609,15 @@ export const hass: HomeAssistant = {
 								entry_id: '93277d23619a17d4e4e55ca7a7e3190f',
 								domain: 'meross_lan',
 								title: 'Driveway Light 1',
+								state: 'loaded',
+							},
+							type: null,
+						},
+						{
+							entry: {
+								entry_id: 'c5a3b39c6c3a4b8e9f0d1e2f3a4b5c6d',
+								domain: 'meross_lan',
+								title: 'Ceiling Light 2',
 								state: 'loaded',
 							},
 							type: null,

@@ -1,55 +1,25 @@
-// Home Assistant's entity ID format: it rejects a whole request for one invalid entity ID
-const ENTITY_ID = /^(?!.*__)[\da-z](?:[\da-z_]*[\da-z])?\.[\da-z](?:[\da-z_]*[\da-z])?$/;
-let state;
-let queue;
-/**
- * Forget the fetched entity registry entries, such as after reconnecting to Home Assistant
- */
-export function resetEntityRegistry() {
-    state = { configEntryIds: {}, events: 0, changedAt: {} };
+let registry;
+let fetching;
+let timeout;
+function buildEntityRegistry(entities) {
+    const built = {
+        entityId2ConfigEntryId: {},
+        configEntryId2EntityIds: {},
+    };
+    for (const [entityId, configEntryId] of entities) {
+        if (configEntryId) {
+            built.entityId2ConfigEntryId[entityId] = configEntryId;
+            (built.configEntryId2EntityIds[configEntryId] ??= []).push(entityId);
+        }
+    }
+    return built;
 }
-resetEntityRegistry();
-/**
- * Store a fetched config entry ID, unless a registry event changed the entity after the request
- */
-function setConfigEntryId(s, requestedAt, entityId, configEntryId) {
-    if ((s.changedAt[entityId] ?? 0) <= requestedAt) {
-        s.configEntryIds[entityId] = configEntryId;
-        s.entityIds = undefined;
-    }
-}
-/**
- * Fetch the config entry ID of an entity from the entity registry.
- * Entities requested in the same tick share one request.
- * @param {string} entityId The entity ID
- */
-function fetchConfigEntryId(entityId) {
-    if (!(entityId in state.configEntryIds)) {
-        // Mark as requested so renders until the reply don't request it again
-        state.configEntryIds[entityId] = undefined;
-    }
-    if (!queue) {
-        queue = new Set();
-        setTimeout(async () => {
-            const entityIds = [...queue];
-            queue = undefined;
-            const s = state;
-            const requestedAt = s.events;
-            try {
-                const entries = await window.haNunjucks.hass.connection.sendMessagePromise({
-                    type: 'config/entity_registry/get_entries',
-                    entity_ids: entityIds,
-                });
-                for (const entityId of entityIds) {
-                    setConfigEntryId(s, requestedAt, entityId, entries[entityId]?.config_entry_id ?? null);
-                }
-            }
-            catch {
-                // Not requested again until reconnecting to Home Assistant
-            }
-        });
-    }
-    queue.add(entityId);
+async function fetchEntityRegistry(hass) {
+    // TODO: use the config_entry_ids filter of config/entity_registry/list once https://github.com/home-assistant/core/pull/197548 is released
+    const entities = await hass.connection.sendMessagePromise({
+        type: 'config/entity_registry/list',
+    });
+    registry = buildEntityRegistry(entities.map((entity) => [entity.entity_id, entity.config_entry_id]));
 }
 /**
  * Get the config entry ID of an entity from its device, when that has one config entry of the entity's integration
@@ -67,116 +37,63 @@ function getDeviceConfigEntryId(hass, entityId) {
     return entryIds.length == 1 ? entryIds[0] : undefined;
 }
 /**
- * Get the config entry ID of an entity.
- * Read from its device when possible, otherwise from the entity registry, which is fetched on first use.
- * @param {HomeAssistant} hass The Home Assistant object
- * @param {string} entityId The entity ID
- * @returns {string | undefined} The config entry ID, undefined if it has none or it is still being fetched
- */
-export function getConfigEntryId(hass, entityId) {
-    const configEntryId = getDeviceConfigEntryId(hass, entityId);
-    if (configEntryId) {
-        return configEntryId;
-    }
-    if (!(entityId in state.configEntryIds) &&
-        !state.loaded &&
-        ENTITY_ID.test(String(entityId).toLowerCase())) {
-        fetchConfigEntryId(entityId);
-    }
-    return state.configEntryIds[entityId] ?? undefined;
-}
-/**
- * Fetch the whole entity registry the first time this is called.
- * Only needed for entities missing from hass.entities, such as disabled ones.
- * @param {HomeAssistant} hass The Home Assistant object
- * @returns {boolean} Whether the whole entity registry has been fetched
- */
-function loadEntityRegistry(hass) {
-    const s = state;
-    if (s.loaded == undefined) {
-        const requestedAt = s.events;
-        // TODO: use the config_entry_ids filter of config/entity_registry/list once https://github.com/home-assistant/core/pull/197548 is released
-        const reply = hass.connection.sendMessagePromise({
-            type: 'config/entity_registry/list',
-        });
-        s.loaded = false;
-        Promise.resolve(reply).then((entities) => {
-            for (const entity of entities) {
-                setConfigEntryId(s, requestedAt, entity.entity_id, entity.config_entry_id ?? null);
-            }
-            s.loaded = true;
-        }, 
-        // Not requested again until reconnecting to Home Assistant
-        () => { });
-    }
-    return s.loaded;
-}
-function groupByConfigEntry(configEntryIds) {
-    const entityIds = {};
-    for (const [entityId, configEntryId] of configEntryIds) {
-        if (configEntryId) {
-            (entityIds[configEntryId] ??= []).push(entityId);
-        }
-    }
-    return entityIds;
-}
-/**
- * Get the entity IDs of each config entry, fetching the whole entity registry on first use.
+ * Get the entity registry, fetching it the first time it is needed.
  * Until it arrives, only has the entities whose device tells their config entry.
  * @param {HomeAssistant} hass The Home Assistant object
  */
-export function getConfigEntryId2EntityIds(hass) {
-    if (!loadEntityRegistry(hass)) {
-        return groupByConfigEntry(Object.keys(hass.entities ?? {}).map((entityId) => [
-            entityId,
-            getDeviceConfigEntryId(hass, entityId),
-        ]));
+export function getEntityRegistry(hass) {
+    fetching ??= fetchEntityRegistry(hass).catch(() => { });
+    if (registry) {
+        return registry;
     }
-    return (state.entityIds ??= groupByConfigEntry(Object.entries(state.configEntryIds)));
+    const fromDevices = buildEntityRegistry(Object.keys(hass.entities ?? {}).map((entityId) => [
+        entityId,
+        getDeviceConfigEntryId(hass, entityId),
+    ]));
+    for (const entryId in window.haNunjucks.configEntries.entryId) {
+        fromDevices.configEntryId2EntityIds[entryId] ??= [];
+    }
+    return fromDevices;
+}
+/**
+ * Get the config entry ID of an entity, from its device when possible, otherwise from the entity registry
+ * @param {HomeAssistant} hass The Home Assistant object
+ * @param {string} entityId The entity ID
+ */
+export function getConfigEntryId(hass, entityId) {
+    return (getDeviceConfigEntryId(hass, entityId) ??
+        getEntityRegistry(hass).entityId2ConfigEntryId[entityId]);
 }
 /**
  * window.haNunjucks.entityRegistry, kept for code that reads it, such as universal-remote-card
  */
 export const entityRegistry = {
-    // Older ha-nunjucks copies call it after registry events, this one updates itself
+    // Older ha-nunjucks copies call it after registry events, this one refetches by itself
     fetchRegistry() { },
     get entityId2ConfigEntryId() {
-        loadEntityRegistry(window.haNunjucks.hass);
-        return state.configEntryIds;
+        return getEntityRegistry(window.haNunjucks.hass).entityId2ConfigEntryId;
     },
     get configEntryId2EntityIds() {
-        return getConfigEntryId2EntityIds(window.haNunjucks.hass);
+        return getEntityRegistry(window.haNunjucks.hass).configEntryId2EntityIds;
     },
 };
 /**
- * Keep the fetched entity registry entries up to date
- * @param {{ data: EntityRegistryUpdate }} event The entity_registry_updated event
+ * Fetch the entity registry again after it changes, once it was needed
  */
-export function handleEntityRegistryUpdate({ data, }) {
-    const { action, entity_id, old_entity_id, changes } = data;
-    const { configEntryIds } = state;
-    const lookedUp = state.loaded != undefined ||
-        entity_id in configEntryIds ||
-        (!!old_entity_id && old_entity_id in configEntryIds);
-    const forget = (entityId) => {
-        delete configEntryIds[entityId];
-        state.changedAt[entityId] = state.events;
-        state.entityIds = undefined;
-    };
-    state.events++;
-    if (old_entity_id) {
-        forget(old_entity_id);
+export function handleEntityRegistryUpdate() {
+    if (fetching) {
+        clearTimeout(timeout);
+        timeout = setTimeout(() => {
+            fetching = fetchEntityRegistry(window.haNunjucks.hass).catch(() => { });
+        }, 500);
     }
-    if (action == 'remove') {
-        forget(entity_id);
-    }
-    else if (lookedUp &&
-        (action == 'create' ||
-            old_entity_id ||
-            'config_entry_id' in (changes ?? {}))) {
-        state.changedAt[entity_id] = state.events;
-        fetchConfigEntryId(entity_id);
-    }
+}
+/**
+ * Forget the entity registry, such as after reconnecting to Home Assistant
+ */
+export function resetEntityRegistry() {
+    clearTimeout(timeout);
+    registry = fetching = undefined;
 }
 export function is_hidden_entity(hass, entity_id) {
     try {

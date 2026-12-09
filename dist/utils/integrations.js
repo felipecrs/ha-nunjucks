@@ -1,4 +1,4 @@
-import { getConfigEntryId2EntityIds } from './entities';
+import { getEntityRegistry } from './entities';
 export function integration_entities(hass, integration) {
     try {
         if (!integration) {
@@ -20,7 +20,7 @@ export function integration_entities(hass, integration) {
         if (!configEntryIds) {
             return [];
         }
-        const configEntryId2EntityIds = getConfigEntryId2EntityIds(hass);
+        const { configEntryId2EntityIds } = getEntityRegistry(hass);
         for (const entryId of configEntryIds) {
             entityIds.push(...(configEntryId2EntityIds[entryId] ?? []));
         }

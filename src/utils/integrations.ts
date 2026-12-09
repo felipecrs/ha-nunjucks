@@ -1,5 +1,5 @@
 import { HomeAssistant } from '../models/interfaces/hass';
-import { getConfigEntryId2EntityIds } from './entities';
+import { getEntityRegistry } from './entities';
 
 export function integration_entities(hass: HomeAssistant, integration: string) {
 	try {
@@ -25,7 +25,7 @@ export function integration_entities(hass: HomeAssistant, integration: string) {
 		if (!configEntryIds) {
 			return [];
 		}
-		const configEntryId2EntityIds = getConfigEntryId2EntityIds(hass);
+		const { configEntryId2EntityIds } = getEntityRegistry(hass);
 		for (const entryId of configEntryIds) {
 			entityIds.push(...(configEntryId2EntityIds[entryId] ?? []));
 		}

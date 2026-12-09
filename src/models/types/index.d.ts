@@ -34,7 +34,7 @@ export interface IHaNunjucks {
 	};
 	entityRegistry: {
 		fetchRegistry: () => void;
-		readonly entityId2ConfigEntryId: Record<string, string | null | undefined>;
+		readonly entityId2ConfigEntryId: Record<string, string>;
 		readonly configEntryId2EntityIds: Record<string, string[]>;
 	};
 	repairsIssues: RegistryConfig & {

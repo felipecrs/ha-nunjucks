@@ -119,12 +119,6 @@ export interface EntityRegistryEntry extends RegistryEntry {
     options?: EntityRegistryOptions;
     categories: Record<string, string>;
 }
-export interface EntityRegistryUpdate {
-    action: 'create' | 'remove' | 'update';
-    entity_id: string;
-    changes?: Record<string, unknown>;
-    old_entity_id?: string;
-}
 export interface FloorRegistryEntry extends RegistryEntry {
     aliases: string[];
     floor_id: string;
