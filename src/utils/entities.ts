@@ -120,6 +120,14 @@ export function getEntityRegistry(hass?: HomeAssistant) {
 	return fromDevices;
 }
 
+/** True when the object has no keys, without listing them all */
+function isEmpty(object?: object) {
+	for (const key in object) {
+		return !key;
+	}
+	return true;
+}
+
 /**
  * Get the config entry ID of an entity, from its device when possible, otherwise from the entity registry
  * @param {HomeAssistant} hass The Home Assistant object
@@ -130,7 +138,7 @@ export function getConfigEntryId(hass: HomeAssistant, entityId: string) {
 	if (
 		!hass?.entities ||
 		!hass.devices ||
-		!Object.keys(window.haNunjucks.configEntries.entryId ?? {}).length
+		isEmpty(window.haNunjucks.configEntries.entryId)
 	) {
 		return undefined;
 	}
