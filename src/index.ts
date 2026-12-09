@@ -8,7 +8,7 @@ import { handleWhenReady } from './helpers';
 import { IHaNunjucks } from './models/types';
 import { addTests } from './tests';
 import { subscribeConfigEntries } from './utils/config_entry';
-import { fetchEntityRegistry } from './utils/entities';
+import { handleEntityRegistryUpdate } from './utils/entities';
 import { fetchRepairsIssues } from './utils/issues';
 import { fetchLabelRegistry } from './utils/labels';
 import { getNumberFormatter, getTimeFormatter } from './utils/state_translated';
@@ -24,7 +24,7 @@ if (
 		version: packageInfo.version,
 		states: {},
 		labelRegistry: {},
-		entityRegistry: {},
+		entityRegistry: { entityId2ConfigEntryId: {} },
 		configEntries: {},
 		repairsIssues: {},
 	} as IHaNunjucks;
@@ -52,12 +52,6 @@ if (
 						labelId: {},
 						name2LabelId: {},
 					},
-					entityRegistry: {
-						updateEvent: 'entity_registry_updated',
-						fetchRegistry: fetchEntityRegistry,
-						entityId2ConfigEntryId: {},
-						configEntryId2EntityIds: {},
-					},
 					repairsIssues: {
 						updateEvent: 'repairs_issue_registry_updated',
 						fetchRegistry: fetchRepairsIssues,
@@ -69,11 +63,7 @@ if (
 					},
 				};
 
-				const registries = [
-					'labelRegistry',
-					'entityRegistry',
-					'repairsIssues',
-				] as const;
+				const registries = ['labelRegistry', 'repairsIssues'] as const;
 				for (const registry of registries) {
 					(window.haNunjucks[registry].fetchRegistry(hass),
 						hass.connection.subscribeEvents(() => {
@@ -84,6 +74,10 @@ if (
 						}, window.haNunjucks[registry].updateEvent));
 				}
 
+				hass.connection.subscribeEvents(
+					handleEntityRegistryUpdate,
+					'entity_registry_updated',
+				);
 				subscribeConfigEntries(hass);
 
 				// Number and datetime translators

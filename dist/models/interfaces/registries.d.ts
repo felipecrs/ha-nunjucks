@@ -13,6 +13,7 @@ export interface AreaRegistryEntry extends RegistryEntry {
 }
 export interface DeviceRegistryEntry extends RegistryEntry {
     id: string;
+    config_entry_id?: string;
     config_entries: string[];
     connections: Array<[string, string]>;
     identifiers: Array<[string, string]>;
@@ -117,6 +118,12 @@ export interface EntityRegistryEntry extends RegistryEntry {
     translation_key?: string;
     options?: EntityRegistryOptions;
     categories: Record<string, string>;
+}
+export interface EntityRegistryUpdate {
+    action: 'create' | 'remove' | 'update';
+    entity_id: string;
+    changes?: Record<string, unknown>;
+    old_entity_id?: string;
 }
 export interface FloorRegistryEntry extends RegistryEntry {
     aliases: string[];

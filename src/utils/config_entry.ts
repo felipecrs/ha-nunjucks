@@ -3,6 +3,7 @@ import {
 	ConfigEntry,
 	ConfigEntryUpdate,
 } from '../models/interfaces/registries';
+import { getConfigEntryId } from './entities';
 
 export async function subscribeConfigEntries(hass: HomeAssistant) {
 	await hass.connection.subscribeMessage(
@@ -56,7 +57,7 @@ export async function subscribeConfigEntries(hass: HomeAssistant) {
 }
 
 export function config_entry_id(entity_id: string) {
-	return window.haNunjucks.entityRegistry.entityId2ConfigEntryId[entity_id];
+	return getConfigEntryId(window.haNunjucks.hass, entity_id);
 }
 
 const ConfigEntryAttributes = [

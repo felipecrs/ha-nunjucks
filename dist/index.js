@@ -5,7 +5,7 @@ import { addGlobals } from './globals';
 import { handleWhenReady } from './helpers';
 import { addTests } from './tests';
 import { subscribeConfigEntries } from './utils/config_entry';
-import { fetchEntityRegistry } from './utils/entities';
+import { handleEntityRegistryUpdate } from './utils/entities';
 import { fetchRepairsIssues } from './utils/issues';
 import { fetchLabelRegistry } from './utils/labels';
 import { getNumberFormatter, getTimeFormatter } from './utils/state_translated';
@@ -18,7 +18,7 @@ if (version(packageInfo.version).compare(window.haNunjucks.version || '0.0.0') >
         version: packageInfo.version,
         states: {},
         labelRegistry: {},
-        entityRegistry: {},
+        entityRegistry: { entityId2ConfigEntryId: {} },
         configEntries: {},
         repairsIssues: {},
     };
@@ -40,12 +40,6 @@ if (version(packageInfo.version).compare(window.haNunjucks.version || '0.0.0') >
                     labelId: {},
                     name2LabelId: {},
                 },
-                entityRegistry: {
-                    updateEvent: 'entity_registry_updated',
-                    fetchRegistry: fetchEntityRegistry,
-                    entityId2ConfigEntryId: {},
-                    configEntryId2EntityIds: {},
-                },
                 repairsIssues: {
                     updateEvent: 'repairs_issue_registry_updated',
                     fetchRegistry: fetchRepairsIssues,
@@ -56,11 +50,7 @@ if (version(packageInfo.version).compare(window.haNunjucks.version || '0.0.0') >
                     title2EntryId: {},
                 },
             };
-            const registries = [
-                'labelRegistry',
-                'entityRegistry',
-                'repairsIssues',
-            ];
+            const registries = ['labelRegistry', 'repairsIssues'];
             for (const registry of registries) {
                 (window.haNunjucks[registry].fetchRegistry(hass),
                     hass.connection.subscribeEvents(() => {
@@ -70,6 +60,7 @@ if (version(packageInfo.version).compare(window.haNunjucks.version || '0.0.0') >
                         }, 500);
                     }, window.haNunjucks[registry].updateEvent));
             }
+            hass.connection.subscribeEvents(handleEntityRegistryUpdate, 'entity_registry_updated');
             subscribeConfigEntries(hass);
             // Number and datetime translators
             window.haNunjucks.numberFormat = getNumberFormatter(hass);

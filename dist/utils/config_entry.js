@@ -1,3 +1,4 @@
+import { getConfigEntryId } from './entities';
 export async function subscribeConfigEntries(hass) {
     await hass.connection.subscribeMessage((updates) => {
         const entryId = window.haNunjucks.configEntries.entryId || {};
@@ -34,7 +35,7 @@ export async function subscribeConfigEntries(hass) {
     });
 }
 export function config_entry_id(entity_id) {
-    return window.haNunjucks.entityRegistry.entityId2ConfigEntryId[entity_id];
+    return getConfigEntryId(window.haNunjucks.hass, entity_id);
 }
 const ConfigEntryAttributes = [
     'domain',
