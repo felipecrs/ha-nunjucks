@@ -8,11 +8,7 @@ import { handleWhenReady } from './helpers';
 import { IHaNunjucks } from './models/types';
 import { addTests } from './tests';
 import { subscribeConfigEntries } from './utils/config_entry';
-import {
-	entityRegistry,
-	handleEntityRegistryUpdate,
-	resetEntityRegistry,
-} from './utils/entities';
+import { entityRegistry, refetchEntityRegistry } from './utils/entities';
 import { fetchRepairsIssues } from './utils/issues';
 import { fetchLabelRegistry } from './utils/labels';
 import { getNumberFormatter, getTimeFormatter } from './utils/state_translated';
@@ -50,6 +46,8 @@ if (
 				window.haNunjucks = {
 					...window.haNunjucks,
 					hass,
+					// An older ha-nunjucks copy initialized in between may have replaced it
+					entityRegistry,
 					labelRegistry: {
 						updateEvent: 'label_registry_updated',
 						fetchRegistry: fetchLabelRegistry,
@@ -79,11 +77,13 @@ if (
 				}
 
 				hass.connection.subscribeEvents(
-					handleEntityRegistryUpdate,
+					() => refetchEntityRegistry(500),
 					'entity_registry_updated',
 				);
 				// Changes made while disconnected, such as during a restart, send no events
-				hass.connection.addEventListener('ready', resetEntityRegistry);
+				hass.connection.addEventListener('ready', () =>
+					refetchEntityRegistry(0),
+				);
 				subscribeConfigEntries(hass);
 
 				// Number and datetime translators

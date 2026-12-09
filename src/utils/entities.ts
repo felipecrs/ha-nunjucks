@@ -24,15 +24,58 @@ function buildEntityRegistry(entities: [string, string | undefined][]) {
 	return built;
 }
 
-async function fetchEntityRegistry(hass: HomeAssistant) {
-	// TODO: use the config_entry_ids filter of config/entity_registry/list once https://github.com/home-assistant/core/pull/197548 is released
-	const entities: EntityRegistryEntry[] =
-		await hass.connection.sendMessagePromise({
-			type: 'config/entity_registry/list',
-		});
-	registry = buildEntityRegistry(
-		entities.map((entity) => [entity.entity_id, entity.config_entry_id]),
-	);
+/**
+ * Fetch the entity registry, keeping the previous one until the new one arrives
+ */
+function fetchEntityRegistry(hass: HomeAssistant) {
+	const promise: Promise<void> = (async () => {
+		// TODO: use the config_entry_ids filter of config/entity_registry/list once https://github.com/home-assistant/core/pull/197548 is released
+		const entities: EntityRegistryEntry[] =
+			await hass.connection.sendMessagePromise({
+				type: 'config/entity_registry/list',
+			});
+		registry = buildEntityRegistry(
+			entities.map((entity) => [entity.entity_id, entity.config_entry_id]),
+		);
+	})().catch(() => {
+		// Fetch it again the next time it is needed
+		if (fetching == promise) {
+			fetching = undefined;
+		}
+	});
+	fetching = promise;
+}
+
+/**
+ * Start fetching the entity registry the first time it is needed
+ */
+function loadEntityRegistry(hass?: HomeAssistant) {
+	if (hass && !fetching) {
+		fetchEntityRegistry(hass);
+	}
+	return registry;
+}
+
+/**
+ * Fetch the entity registry again if it was needed, after a delay since the last call
+ * @param {number} delay The delay in milliseconds
+ */
+export function refetchEntityRegistry(delay: number) {
+	if (fetching || registry) {
+		clearTimeout(timeout);
+		timeout = setTimeout(
+			() => fetchEntityRegistry(window.haNunjucks.hass),
+			delay,
+		);
+	}
+}
+
+/**
+ * Forget the entity registry, for tests
+ */
+export function resetEntityRegistry() {
+	clearTimeout(timeout);
+	registry = fetching = undefined;
 }
 
 /**
@@ -57,18 +100,18 @@ function getDeviceConfigEntryId(hass: HomeAssistant, entityId: string) {
 /**
  * Get the entity registry, fetching it the first time it is needed.
  * Until it arrives, only has the entities whose device tells their config entry.
- * @param {HomeAssistant} hass The Home Assistant object
+ * @param {HomeAssistant} [hass] The Home Assistant object
  */
-export function getEntityRegistry(hass: HomeAssistant) {
-	fetching ??= fetchEntityRegistry(hass).catch(() => {});
-	if (registry) {
-		return registry;
+export function getEntityRegistry(hass?: HomeAssistant) {
+	const loaded = loadEntityRegistry(hass);
+	if (loaded) {
+		return loaded;
 	}
 
 	const fromDevices = buildEntityRegistry(
-		Object.keys(hass.entities ?? {}).map((entityId) => [
+		Object.keys(hass?.entities ?? {}).map((entityId) => [
 			entityId,
-			getDeviceConfigEntryId(hass, entityId),
+			getDeviceConfigEntryId(hass!, entityId),
 		]),
 	);
 	for (const entryId in window.haNunjucks.configEntries.entryId) {
@@ -83,9 +126,17 @@ export function getEntityRegistry(hass: HomeAssistant) {
  * @param {string} entityId The entity ID
  */
 export function getConfigEntryId(hass: HomeAssistant, entityId: string) {
+	// Until these arrive while the page loads, the device can't tell the config entry
+	if (
+		!hass?.entities ||
+		!hass.devices ||
+		!Object.keys(window.haNunjucks.configEntries.entryId ?? {}).length
+	) {
+		return undefined;
+	}
 	return (
 		getDeviceConfigEntryId(hass, entityId) ??
-		getEntityRegistry(hass).entityId2ConfigEntryId[entityId]
+		loadEntityRegistry(hass)?.entityId2ConfigEntryId[entityId]
 	);
 }
 
@@ -102,26 +153,6 @@ export const entityRegistry = {
 		return getEntityRegistry(window.haNunjucks.hass).configEntryId2EntityIds;
 	},
 };
-
-/**
- * Fetch the entity registry again after it changes, once it was needed
- */
-export function handleEntityRegistryUpdate() {
-	if (fetching) {
-		clearTimeout(timeout);
-		timeout = setTimeout(() => {
-			fetching = fetchEntityRegistry(window.haNunjucks.hass).catch(() => {});
-		}, 500);
-	}
-}
-
-/**
- * Forget the entity registry, such as after reconnecting to Home Assistant
- */
-export function resetEntityRegistry() {
-	clearTimeout(timeout);
-	registry = fetching = undefined;
-}
 
 export function is_hidden_entity(hass: HomeAssistant, entity_id: string) {
 	try {
