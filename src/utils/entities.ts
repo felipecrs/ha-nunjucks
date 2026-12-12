@@ -29,7 +29,7 @@ function buildEntityRegistry(entities: [string, string | undefined][]) {
  */
 function fetchEntityRegistry(hass: HomeAssistant) {
 	const promise: Promise<void> = (async () => {
-		// TODO: use the config_entry_ids filter of config/entity_registry/list once https://github.com/home-assistant/core/pull/197548 is released
+		// TODO: use the config_entry_ids filter of config/entity_registry/list once https://github.com/home-assistant/core/pull/197726 is released
 		const entities: EntityRegistryEntry[] =
 			await hass.connection.sendMessagePromise({
 				type: 'config/entity_registry/list',
